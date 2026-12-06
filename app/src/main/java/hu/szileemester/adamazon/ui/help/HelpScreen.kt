@@ -45,7 +45,7 @@ private val pages = listOf(
     ),
     HelpPage(
         "🏪", "Boltok",
-        "A Listák fülön minden bolt egy kártya. A + gombbal vehetsz fel újat (pl. Auchan, DM, Foxpost), " +
+        "A Listák fülön minden bolt egy kártya. A + gombbal vehetsz fel újat (pl. Auchan, DM, Lidl), " +
             "a logó magától érkezik. A ⇅ gombbal rendezheted őket, a bolt logójára koppintva pedig " +
             "megnézheted vagy megírhatod a leírását, például a nyitvatartást.",
     ),
@@ -82,8 +82,14 @@ private val pages = listOf(
             "Fizetésnél a képernyő teljes fényerőre vált. A bolthoz kötött kártya a lista fejlécéből is elérhető.",
     ),
     HelpPage(
+        "📦", "Csomagok",
+        "A Csomagok fülön átvevőhelyenként (pl. Foxpost automata, sarki trafik) írhatod fel az átveendő " +
+            "csomagok kódjait. A QR-gombbal egy képernyőképről a QR-kódot is beolvashatod: koppintásra teljes " +
+            "képernyőn, teljes fényerővel mutatja az automatának. Átvétel után pipáld ki – egy nap múlva magától törlődik.",
+    ),
+    HelpPage(
         "👥", "Közös csoport",
-        "A csoportod minden tagja ugyanazokat a boltokat és listákat látja. A tagokat a Beállításokban " +
+        "A csoportod minden tagja ugyanazokat a boltokat, listákat és csomagokat látja. A tagokat a Beállításokban " +
             "nézheted meg. Ezt a bemutatót is ott találod újra, a Súgó alatt.",
     ),
 )
