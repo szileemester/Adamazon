@@ -29,9 +29,12 @@ import hu.szileemester.adamazon.data.StorePreset
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import hu.szileemester.adamazon.domain.Normalizer
+import hu.szileemester.adamazon.AppContainer
 import hu.szileemester.adamazon.domain.Store
+import hu.szileemester.adamazon.domain.StoreKind
 import hu.szileemester.adamazon.ui.components.ColorPicker
 import hu.szileemester.adamazon.ui.components.StoreDescriptionField
+import kotlinx.coroutines.launch
 
 /**
  * Typing filters the predefined stores; picking one fills name, website and colour.
@@ -41,6 +44,7 @@ import hu.szileemester.adamazon.ui.components.StoreDescriptionField
 fun AddStoreDialog(
     presets: List<StorePreset>,
     onDismiss: () -> Unit,
+    kind: StoreKind = StoreKind.SHOP,
     onAdd: (name: String, domain: String?, colorArgb: Long, description: String?) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
@@ -55,7 +59,7 @@ fun AddStoreDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Új üzlet") },
+        title = { Text(kind.texts.newTitle) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
@@ -87,7 +91,7 @@ fun AddStoreDialog(
                     value = domain,
                     onValueChange = { domain = it.trim() },
                     label = { Text("Weboldal a logóhoz (nem kötelező)") },
-                    placeholder = { Text("pl. auchan.hu") },
+                    placeholder = { Text(kind.texts.websiteExample) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -107,4 +111,12 @@ fun AddStoreDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Mégse") } },
     )
+}
+
+/** Adds a shop or pickup place, then fetches its logo from [domain] in the background. */
+fun AppContainer.addStore(kind: StoreKind, name: String, domain: String?, colorArgb: Long, description: String?, sortIndex: Int) {
+    // Taken now: the logo arrives later, possibly after a switch to another group.
+    val stores = session.storesOf(kind)
+    val id = stores.add(name, domain, colorArgb, sortIndex = sortIndex, description = description)
+    if (!domain.isNullOrBlank()) appScope.launch { logos.fetch(domain)?.let { stores.setLogo(id, it) } }
 }

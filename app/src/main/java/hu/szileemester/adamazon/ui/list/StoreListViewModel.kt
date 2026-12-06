@@ -3,7 +3,6 @@ package hu.szileemester.adamazon.ui.list
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import hu.szileemester.adamazon.AppContainer
-import hu.szileemester.adamazon.data.AccessState
 import hu.szileemester.adamazon.data.CategoryRepository
 import hu.szileemester.adamazon.domain.AddItemDecision
 import hu.szileemester.adamazon.domain.Categorizer
@@ -77,9 +76,6 @@ class StoreListViewModel(private val c: AppContainer, private val storeId: Strin
     private val _events = Channel<ListEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
-    private val userEmail: String?
-        get() = (c.auth.state.value as? AccessState.Allowed)?.user?.email
-
     /** Stores an item can be moved to. */
     val otherStores: StateFlow<List<Store>> = c.session.stores.stores.map { all -> all.filter { it.id != storeId } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -122,7 +118,7 @@ class StoreListViewModel(private val c: AppContainer, private val storeId: Strin
             categoryId = guess.categoryId,
             emoji = guess.emoji,
             createdAt = createdAt,
-            createdBy = userEmail,
+            createdBy = c.auth.currentEmail,
         )
     }
 

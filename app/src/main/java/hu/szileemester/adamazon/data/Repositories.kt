@@ -14,8 +14,10 @@ import hu.szileemester.adamazon.domain.ItemRef
 import hu.szileemester.adamazon.domain.LearnedMapping
 import hu.szileemester.adamazon.domain.LoyaltyCard
 import hu.szileemester.adamazon.domain.Normalizer
+import hu.szileemester.adamazon.domain.Parcel
 import hu.szileemester.adamazon.domain.ShoppingSession
 import hu.szileemester.adamazon.domain.Store
+import hu.szileemester.adamazon.domain.StoreKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
@@ -87,8 +89,27 @@ class CategoryRepository(private val db: FirebaseFirestore, group: DocumentRefer
     }
 }
 
-class StoreRepository(private val db: FirebaseFirestore, group: DocumentReference) {
-    private val collection = group.collection("stores")
+/** Where each kind lives: groups/{g}/{collection}/{id}/{children}. */
+private val StoreKind.collection get() = when (this) {
+    StoreKind.SHOP -> "stores"
+    StoreKind.PICKUP -> "places"
+}
+
+private val StoreKind.children get() = when (this) {
+    StoreKind.SHOP -> "items"
+    StoreKind.PICKUP -> "parcels"
+}
+
+private fun DocumentReference.childrenOf(kind: StoreKind, id: String) =
+    collection(kind.collection).document(id).collection(kind.children)
+
+/** Deletes [docs] in batches of at most 400 writes (Firestore allows 500 per batch). */
+private fun FirebaseFirestore.deleteInBatches(docs: List<DocumentReference>) {
+    docs.chunked(400).forEach { chunk -> batch().apply { chunk.forEach { delete(it) } }.commit() }
+}
+
+class StoreRepository(private val db: FirebaseFirestore, group: DocumentReference, private val kind: StoreKind = StoreKind.SHOP) {
+    private val collection = group.collection(kind.collection)
 
     val stores: Flow<List<Store>> =
         collection.orderBy("sortIndex").snapshotFlow().map { s -> s.documents.map { it.toStore() } }
@@ -147,18 +168,13 @@ class StoreRepository(private val db: FirebaseFirestore, group: DocumentReferenc
 
     suspend fun delete(id: String) {
         val doc = collection.document(id)
-        val items = doc.collection("items").get().await()
-        items.documents.chunked(400).forEach { chunk ->
-            val batch = db.batch()
-            chunk.forEach { batch.delete(it.reference) }
-            batch.commit()
-        }
+        db.deleteInBatches(doc.collection(kind.children).get().await().documents.map { it.reference })
         doc.delete()
     }
 }
 
 class ItemRepository(private val db: FirebaseFirestore, private val group: DocumentReference) {
-    private fun items(storeId: String) = group.collection("stores").document(storeId).collection("items")
+    private fun items(storeId: String) = group.childrenOf(StoreKind.SHOP, storeId)
 
     fun itemsOf(storeId: String): Flow<List<Item>> =
         items(storeId).orderBy("createdAt").snapshotFlow().map { s -> s.documents.map { it.toItem() } }
@@ -212,13 +228,48 @@ class ItemRepository(private val db: FirebaseFirestore, private val group: Docum
         items(storeId).document(itemId).delete()
     }
 
-    fun deleteAll(storeId: String, itemIds: List<String>) {
-        itemIds.chunked(400).forEach { chunk ->
-            val batch = db.batch()
-            chunk.forEach { batch.delete(items(storeId).document(it)) }
-            batch.commit()
-        }
+    fun deleteAll(storeId: String, itemIds: List<String>) = db.deleteInBatches(itemIds.map { items(storeId).document(it) })
+}
+
+/** Parcels waiting at the pickup places (groups/{g}/places/{placeId}/parcels). */
+class ParcelRepository(private val db: FirebaseFirestore, private val group: DocumentReference) {
+    private fun parcels(placeId: String) = group.childrenOf(StoreKind.PICKUP, placeId)
+
+    fun parcelsOf(placeId: String): Flow<List<Parcel>> =
+        parcels(placeId).orderBy("createdAt").snapshotFlow().map { s -> s.documents.map { it.toParcel() } }
+
+    /**
+     * The parcels not yet picked up, for the overview: the picked-up ones it does not show are
+     * not downloaded. Sorted here, as an orderBy next to the filter would need a composite index.
+     */
+    fun waitingOf(placeId: String): Flow<List<Parcel>> =
+        parcels(placeId).whereEqualTo("checked", false).snapshotFlow()
+            .map { s -> s.documents.map { it.toParcel() }.sortedBy { it.createdAt } }
+
+    fun add(placeId: String, parcel: Parcel) = put(placeId, parcel.copy(id = parcels(placeId).document().id))
+
+    /** Writes [parcel] as it is, e.g. to put a deleted one back. */
+    fun put(placeId: String, parcel: Parcel) {
+        parcels(placeId).document(parcel.id).set(parcel.toMap())
     }
+
+    fun setCode(placeId: String, parcelId: String, code: String, qr: CardBarcode?) {
+        parcels(placeId).document(parcelId).update(mapOf("code" to code) + qr.toQrFields())
+    }
+
+    fun setQr(placeId: String, parcelId: String, qr: CardBarcode) {
+        parcels(placeId).document(parcelId).update(qr.toQrFields())
+    }
+
+    fun setChecked(placeId: String, parcelId: String, checked: Boolean, now: Long) {
+        parcels(placeId).document(parcelId).update(mapOf("checked" to checked, "checkedAt" to if (checked) now else null))
+    }
+
+    fun delete(placeId: String, parcelId: String) {
+        parcels(placeId).document(parcelId).delete()
+    }
+
+    fun deleteAll(placeId: String, parcelIds: List<String>) = db.deleteInBatches(parcelIds.map { parcels(placeId).document(it) })
 }
 
 class LearnedRepository(group: DocumentReference) {

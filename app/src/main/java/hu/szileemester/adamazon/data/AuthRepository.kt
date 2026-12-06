@@ -57,6 +57,9 @@ class AuthRepository(
 ) {
     private val _state = MutableStateFlow<AccessState>(AccessState.Loading)
     val state: StateFlow<AccessState> = _state.asStateFlow()
+
+    /** The signed-in, allowed user's e-mail address, or null. */
+    val currentEmail: String? get() = (state.value as? AccessState.Allowed)?.user?.email
     private var watch: Job? = null
 
     init {

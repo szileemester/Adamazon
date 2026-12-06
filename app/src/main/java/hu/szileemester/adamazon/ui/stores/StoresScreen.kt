@@ -1,6 +1,7 @@
 package hu.szileemester.adamazon.ui.stores
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +45,7 @@ import hu.szileemester.adamazon.AppContainer
 import hu.szileemester.adamazon.data.StorePreset
 import hu.szileemester.adamazon.domain.Item
 import hu.szileemester.adamazon.domain.Store
+import hu.szileemester.adamazon.domain.StoreKind
 import hu.szileemester.adamazon.ui.appViewModel
 import hu.szileemester.adamazon.ui.components.ItemIcon
 import hu.szileemester.adamazon.ui.components.StoreLogo
@@ -70,14 +72,8 @@ class StoresViewModel(private val c: AppContainer) : ViewModel() {
 
     val presets: List<StorePreset> get() = c.presets
 
-    fun addStore(name: String, domain: String?, colorArgb: Long, description: String?) {
-        val id = c.session.stores.add(name, domain, colorArgb, sortIndex = summaries.value?.size ?: 0, description = description)
-        if (!domain.isNullOrBlank()) {
-            // Taken now: the logo arrives later, possibly after a switch to another group.
-            val stores = c.session.stores
-            c.appScope.launch { c.logos.fetch(domain)?.let { stores.setLogo(id, it) } }
-        }
-    }
+    fun addStore(name: String, domain: String?, colorArgb: Long, description: String?) =
+        c.addStore(StoreKind.SHOP, name, domain, colorArgb, description, sortIndex = summaries.value?.size ?: 0)
 
 }
 
@@ -131,6 +127,23 @@ fun StoresScreen(bottomBar: @Composable () -> Unit, openStore: (String) -> Unit,
 /** Keep-style grid in the stores' order of importance; the order itself is set in [StoreOrderScreen]. */
 @Composable
 private fun StoreGrid(summaries: List<StoreSummary>, modifier: Modifier, openStore: (String) -> Unit) {
+    StoreCardGrid(summaries, { it.store }, modifier) { summary ->
+        StoreCard(summary.store, summary.openItems.size, onClick = { openStore(summary.store.id) }) {
+            summary.openItems.take(PREVIEW_COUNT).forEach { item ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ItemIcon(item.emoji, size = 18.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            MoreLine(summary.openItems.size - PREVIEW_COUNT)
+        }
+    }
+}
+
+/** The grid of store-like cards, shared by the shops and the parcel pickup places. */
+@Composable
+fun <T> StoreCardGrid(entries: List<T>, storeOf: (T) -> Store, modifier: Modifier, card: @Composable (T) -> Unit) {
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Adaptive(160.dp),
         modifier = modifier.fillMaxSize(),
@@ -138,18 +151,18 @@ private fun StoreGrid(summaries: List<StoreSummary>, modifier: Modifier, openSto
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalItemSpacing = 12.dp,
     ) {
-        items(summaries, key = { it.store.id }) { summary ->
-            StoreCard(summary = summary, onClick = { openStore(summary.store.id) }, modifier = Modifier.animateItem())
+        items(entries, key = { storeOf(it).id }) { entry ->
+            Box(Modifier.animateItem()) { card(entry) }
         }
     }
 }
 
+/** A store's card: logo, name and the number of [open] entries, with a preview of them below. */
 @Composable
-private fun StoreCard(summary: StoreSummary, onClick: () -> Unit, modifier: Modifier) {
-    val store = summary.store
+fun StoreCard(store: Store, open: Int, onClick: () -> Unit, preview: @Composable () -> Unit) {
     Card(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = storeContainerColor(store.colorArgb)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = if (store.colorArgb == 0L) CardDefaults.outlinedCardBorder() else null,
@@ -166,24 +179,21 @@ private fun StoreCard(summary: StoreSummary, onClick: () -> Unit, modifier: Modi
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (summary.openItems.isNotEmpty()) Badge { Text("${summary.openItems.size}") }
+                if (open > 0) Badge { Text("$open") }
             }
-            if (summary.openItems.isNotEmpty()) {
+            if (open > 0) {
                 Spacer(Modifier.height(8.dp))
-                summary.openItems.take(PREVIEW_COUNT).forEach { item ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ItemIcon(item.emoji, size = 18.dp)
-                        Spacer(Modifier.width(6.dp))
-                        Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                val more = summary.openItems.size - PREVIEW_COUNT
-                if (more > 0) {
-                    Text("+$more további", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                preview()
             }
         }
     }
 }
 
-private const val PREVIEW_COUNT = 5
+@Composable
+fun MoreLine(more: Int) {
+    if (more > 0) {
+        Text("+$more további", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+const val PREVIEW_COUNT = 5

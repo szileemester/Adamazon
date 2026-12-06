@@ -34,6 +34,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import hu.szileemester.adamazon.AppContainer
+import hu.szileemester.adamazon.domain.StoreKind
 import hu.szileemester.adamazon.domain.Store
 import hu.szileemester.adamazon.ui.appViewModel
 import hu.szileemester.adamazon.ui.components.StoreLogo
@@ -42,10 +43,11 @@ import kotlinx.coroutines.flow.stateIn
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-class StoreOrderViewModel(private val c: AppContainer) : ViewModel() {
-    val stores = c.session.stores.stores.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+class StoreOrderViewModel(c: AppContainer, kind: StoreKind) : ViewModel() {
+    private val repository = c.session.storesOf(kind)
+    val stores = repository.stores.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun save(order: List<Store>) = c.session.stores.reorder(order.map { it.id })
+    fun save(order: List<Store>) = repository.reorder(order.map { it.id })
 }
 
 /**
@@ -54,8 +56,9 @@ class StoreOrderViewModel(private val c: AppContainer) : ViewModel() {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StoreOrderScreen(back: () -> Unit) {
-    val vm = appViewModel { StoreOrderViewModel(it) }
+fun StoreOrderScreen(back: () -> Unit, kind: StoreKind = StoreKind.SHOP) {
+    val vm = appViewModel(key = "order-$kind") { StoreOrderViewModel(it, kind) }
+    val texts = kind.texts
     val stores by vm.stores.collectAsStateWithLifecycle()
 
     // Local copy while dragging; replaced whenever Firestore sends a new list.
@@ -71,7 +74,7 @@ fun StoreOrderScreen(back: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Boltok sorrendje") },
+                title = { Text(texts.orderTitle) },
                 navigationIcon = {
                     IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Vissza") }
                 },
@@ -81,7 +84,7 @@ fun StoreOrderScreen(back: () -> Unit) {
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(padding)) {
             item(key = "hint") {
                 Text(
-                    "Fogd meg a jobb oldali fogantyút, és húzd a boltot a helyére. A legfontosabb legyen felül; " +
+                    "Fogd meg a jobb oldali fogantyút, és húzd ${texts.dragged} a helyére. A legfontosabb legyen felül; " +
                         "a főképernyőn is ebben a sorrendben jelennek meg.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

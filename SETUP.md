@@ -41,7 +41,7 @@ firebase deploy --only firestore:rules
 
 ## 3. Csoportok és felhasználók
 
-Minden felhasználó egy csoportba (háztartásba) tartozik, és csak a csoportja boltjait, listáit, kártyáit és kategóriáit látja. Ezt a Firestore szabályok kényszerítik ki. Mindent a Firebase konzolban, kézzel állítasz be, az app újratelepítése nélkül.
+Minden felhasználó egy csoportba (háztartásba) tartozik, és csak a csoportja boltjait, listáit, kártyáit, kategóriáit, átvevőhelyeit és csomagjait látja. Ezt a Firestore szabályok kényszerítik ki. Mindent a Firebase konzolban, kézzel állítasz be, az app újratelepítése nélkül.
 
 **Új csoport:** Firestore → `groups` gyűjtemény → **Dokumentum hozzáadása**
 - Dokumentumazonosító: beszédes, rövid, ékezet nélküli név, pl. `kovacs-csalad`. Később nem nevezhető át, de sehol nem látszik.

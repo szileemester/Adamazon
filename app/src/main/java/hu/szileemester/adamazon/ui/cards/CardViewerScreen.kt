@@ -96,7 +96,7 @@ fun CardViewerScreen(cardId: String, back: () -> Unit, edit: () -> Unit) {
 }
 
 @Composable
-private fun MaxBrightness() {
+fun MaxBrightness() {
     val activity = LocalContext.current as? Activity ?: return
     DisposableEffect(activity) {
         val window = activity.window

@@ -54,6 +54,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import hu.szileemester.adamazon.AppContainer
 import hu.szileemester.adamazon.data.CategoryRepository
+import hu.szileemester.adamazon.domain.StoreKind
+import hu.szileemester.adamazon.ui.stores.texts
 import hu.szileemester.adamazon.domain.Category
 import hu.szileemester.adamazon.domain.CategoryOrder
 import hu.szileemester.adamazon.domain.Normalizer
@@ -66,59 +68,64 @@ import hu.szileemester.adamazon.ui.components.ItemIcon
 import hu.szileemester.adamazon.ui.components.StoreLogo
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-class StoreSettingsViewModel(private val c: AppContainer, private val storeId: String) : ViewModel() {
-    val state = combine(
-        c.session.stores.store(storeId),
-        c.session.categories.categories.map { it.ifEmpty { CategoryRepository.DEFAULT_CATEGORIES } },
-    ) { store, categories ->
+class StoreSettingsViewModel(private val c: AppContainer, private val storeId: String, kind: StoreKind) : ViewModel() {
+    private val stores = c.session.storesOf(kind)
+
+    // Kinds without a category order do not listen to the categories at all.
+    private val categories =
+        if (kind.learnsCategoryOrder) c.session.categories.categories.map { it.ifEmpty { CategoryRepository.DEFAULT_CATEGORIES } }
+        else flowOf(emptyList())
+
+    val state = combine(stores.store(storeId), categories) { store, categories ->
         store to CategoryOrder.ordered(categories, store?.categoryScores.orEmpty())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun save(name: String, domain: String?, color: Long, description: String?) =
-        c.session.stores.update(storeId, name, domain, color, description)
+        stores.update(storeId, name, domain, color, description)
 
     suspend fun fetchLogo(domain: String): Boolean {
         val logo = c.logos.fetch(domain) ?: return false
-        c.session.stores.setLogo(storeId, logo)
+        stores.setLogo(storeId, logo)
         return true
     }
 
     suspend fun pickLogo(uri: Uri): Boolean {
         val logo = c.logos.fromFile(uri) ?: return false
-        c.session.stores.setLogo(storeId, logo)
+        stores.setLogo(storeId, logo)
         return true
     }
 
-    fun removeLogo() = c.session.stores.setLogo(storeId, null)
+    fun removeLogo() = stores.setLogo(storeId, null)
 
     fun setOrder(ids: List<String>, locked: Boolean) =
-        c.session.stores.setCategoryOrder(storeId, CategoryOrder.scoresFromOrder(ids), locked)
+        stores.setCategoryOrder(storeId, CategoryOrder.scoresFromOrder(ids), locked)
 
-    fun setLocked(locked: Boolean) = c.session.stores.setOrderLocked(storeId, locked)
+    fun setLocked(locked: Boolean) = stores.setOrderLocked(storeId, locked)
 
-    fun resetOrder() = c.session.stores.setCategoryOrder(storeId, emptyMap(), locked = false)
+    fun resetOrder() = stores.setCategoryOrder(storeId, emptyMap(), locked = false)
 
     fun delete() {
-        // Taken now: the deletion may outlive this screen, even a switch to another group.
-        val stores = c.session.stores
+        // On the app scope: the deletion may outlive this screen. The repository was taken when
+        // the screen opened, so a switch to another group meanwhile cannot redirect it.
         c.appScope.launch { stores.delete(storeId) }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StoreSettingsScreen(storeId: String, back: () -> Unit, deleted: () -> Unit) {
-    val vm = appViewModel(key = "settings-$storeId") { StoreSettingsViewModel(it, storeId) }
+fun StoreSettingsScreen(storeId: String, back: () -> Unit, deleted: () -> Unit, kind: StoreKind = StoreKind.SHOP) {
+    val vm = appViewModel(key = "settings-$kind-$storeId") { StoreSettingsViewModel(it, storeId, kind) }
     val state by vm.state.collectAsStateWithLifecycle()
     val (store, ordered) = state ?: return
     if (store == null) return
-    StoreSettingsContent(store, ordered, vm, back, deleted)
+    StoreSettingsContent(store, ordered, vm, back, deleted, kind)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,7 +136,9 @@ private fun StoreSettingsContent(
     vm: StoreSettingsViewModel,
     back: () -> Unit,
     deleted: () -> Unit,
+    kind: StoreKind,
 ) {
+    val texts = kind.texts
     var name by remember { mutableStateOf(store.name) }
     var domain by remember { mutableStateOf(store.domain.orEmpty()) }
     var description by remember { mutableStateOf(store.description.orEmpty()) }
@@ -156,7 +165,7 @@ private fun StoreSettingsContent(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Üzlet beállításai") },
+                title = { Text(texts.settingsTitle) },
                 navigationIcon = {
                     IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Vissza") }
                 },
@@ -190,7 +199,7 @@ private fun StoreSettingsContent(
                     OutlinedTextField(
                         domain, { domain = it },
                         label = { Text("Weboldal (a logóhoz)") },
-                        placeholder = { Text("pl. auchan.hu") },
+                        placeholder = { Text(texts.websiteExample) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -220,7 +229,7 @@ private fun StoreSettingsContent(
                 }
                 HorizontalDivider()
             }
-            item(key = "order-header") {
+            if (kind.learnsCategoryOrder) item(key = "order-header") {
                 Column(Modifier.padding(16.dp)) {
                     Text("Kategóriák sorrendje", style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -238,7 +247,7 @@ private fun StoreSettingsContent(
                     }
                 }
             }
-            items(order, key = { it.id }) { category ->
+            if (kind.learnsCategoryOrder) items(order, key = { it.id }) { category ->
                 ReorderableItem(reorderState, key = category.id) { dragging ->
                     ListItem(
                         headlineContent = { Text(category.name) },
@@ -260,7 +269,7 @@ private fun StoreSettingsContent(
             item(key = "delete") {
                 Spacer(Modifier.height(24.dp))
                 TextButton(onClick = { confirmDelete = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
-                    Text("Üzlet törlése", color = MaterialTheme.colorScheme.error)
+                    Text(texts.deleteLabel, color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -269,7 +278,7 @@ private fun StoreSettingsContent(
     if (confirmDelete) {
         ConfirmDialog(
             title = "Törlöd: ${store.name}?",
-            text = "Az üzlet és a teljes listája véglegesen törlődik mindkettőtöknél.",
+            text = texts.deleteConfirm,
             confirmLabel = "Törlés",
             onDismiss = { confirmDelete = false },
             onConfirm = {

@@ -12,11 +12,12 @@ import kotlinx.coroutines.tasks.await
 class BarcodeReader(private val context: Context) {
     private val scanner by lazy { BarcodeScanning.getClient() }
 
-    suspend fun read(uri: Uri): CardBarcode? = runCatching {
+    /** The first code on the image that [accept]s, e.g. only QR-like ones for a parcel. */
+    suspend fun read(uri: Uri, accept: (CardBarcode) -> Boolean = { true }): CardBarcode? = runCatching {
         val barcodes = scanner.process(InputImage.fromFilePath(context, uri)).await()
         barcodes.firstNotNullOfOrNull { barcode ->
             val value = barcode.rawValue?.takeIf { it.isNotEmpty() } ?: return@firstNotNullOfOrNull null
-            FORMATS[barcode.format]?.let { CardBarcode(value, it) }
+            FORMATS[barcode.format]?.let { CardBarcode(value, it) }?.takeIf(accept)
         }
     }.getOrNull()
 

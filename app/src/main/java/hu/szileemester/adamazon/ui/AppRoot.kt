@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +41,9 @@ import hu.szileemester.adamazon.AppContainer
 import hu.szileemester.adamazon.data.AccessState
 import hu.szileemester.adamazon.data.DataErrors
 import hu.szileemester.adamazon.data.GroupSession
+import hu.szileemester.adamazon.domain.StoreKind
+import hu.szileemester.adamazon.ui.parcels.PlaceScreen
+import hu.szileemester.adamazon.ui.parcels.PlacesScreen
 import hu.szileemester.adamazon.ui.cards.CardEditScreen
 import hu.szileemester.adamazon.ui.components.ProvideIcons
 import hu.szileemester.adamazon.ui.help.HelpScreen
@@ -123,11 +127,17 @@ object Routes {
     const val CARD = "card/{id}"
     const val CARD_EDIT = "card/{id}/edit"
     const val NEW = "new"
+    const val PARCELS = "parcels"
+    const val PLACES_ORDER = "parcels/order"
+    const val PLACE = "place/{id}"
+    const val PLACE_SETTINGS = "place/{id}/settings"
 
     fun store(id: String) = "store/$id"
     fun storeSettings(id: String) = "store/$id/settings"
     fun card(id: String) = "card/$id"
     fun cardEdit(id: String?) = "card/${id ?: NEW}/edit"
+    fun place(id: String) = "place/$id"
+    fun placeSettings(id: String) = "place/$id/settings"
 }
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
@@ -135,6 +145,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private val tabs = listOf(
     Tab(Routes.STORES, "Listák", Icons.Default.ShoppingCart),
     Tab(Routes.CARDS, "Kártyák", Icons.Default.CreditCard),
+    Tab(Routes.PARCELS, "Csomagok", Icons.Default.ViewInAr),
     Tab(Routes.SETTINGS, "Beállítások", Icons.Default.Settings),
 )
 
@@ -166,6 +177,30 @@ private fun MainNavigation() {
                 bottomBar = bottomBar,
                 openCard = { nav.navigate(Routes.card(it)) },
                 newCard = { nav.navigate(Routes.cardEdit(null)) },
+            )
+        }
+        composable(Routes.PARCELS) {
+            PlacesScreen(
+                bottomBar = bottomBar,
+                openPlace = { nav.navigate(Routes.place(it)) },
+                openOrder = { nav.navigate(Routes.PLACES_ORDER) },
+            )
+        }
+        composable(Routes.PLACES_ORDER) { StoreOrderScreen(back = nav::back, kind = StoreKind.PICKUP) }
+        composable(Routes.PLACE) { entry ->
+            val id = entry.arguments?.getString("id").orEmpty()
+            PlaceScreen(
+                placeId = id,
+                back = nav::back,
+                openSettings = { nav.navigate(Routes.placeSettings(id)) },
+            )
+        }
+        composable(Routes.PLACE_SETTINGS) { entry ->
+            StoreSettingsScreen(
+                storeId = entry.arguments?.getString("id").orEmpty(),
+                back = nav::back,
+                deleted = { nav.popBackStack(Routes.PARCELS, inclusive = false) },
+                kind = StoreKind.PICKUP,
             )
         }
         composable(Routes.SETTINGS) {

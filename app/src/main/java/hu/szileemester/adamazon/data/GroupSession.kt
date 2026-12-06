@@ -1,6 +1,7 @@
 package hu.szileemester.adamazon.data
 
 import com.google.firebase.firestore.FirebaseFirestore
+import hu.szileemester.adamazon.domain.StoreKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -21,8 +22,14 @@ class GroupSession(db: FirebaseFirestore, val groupId: String) {
     private val group = db.collection("groups").document(groupId)
 
     val categories = CategoryRepository(db, group)
-    val stores = StoreRepository(db, group)
+    private val storeRepositories = StoreKind.entries.associateWith { StoreRepository(db, group, it) }
+
+    fun storesOf(kind: StoreKind): StoreRepository = storeRepositories.getValue(kind)
+
+    val stores = storesOf(StoreKind.SHOP)
     val items = ItemRepository(db, group)
+    val places = storesOf(StoreKind.PICKUP)
+    val parcels = ParcelRepository(db, group)
     val learned = LearnedRepository(group)
     val cards = CardRepository(db, group)
     val icons = IconRepository(group)

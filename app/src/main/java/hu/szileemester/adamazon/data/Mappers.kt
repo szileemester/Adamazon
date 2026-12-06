@@ -8,6 +8,7 @@ import hu.szileemester.adamazon.domain.GroupIcon
 import hu.szileemester.adamazon.domain.Item
 import hu.szileemester.adamazon.domain.LearnedMapping
 import hu.szileemester.adamazon.domain.LoyaltyCard
+import hu.szileemester.adamazon.domain.Parcel
 import hu.szileemester.adamazon.domain.ShoppingSession
 import hu.szileemester.adamazon.domain.Store
 
@@ -78,6 +79,31 @@ fun Item.toMap(): Map<String, Any?> = mapOf(
     "createdBy" to createdBy,
 )
 
+fun DocumentSnapshot.toParcel() = Parcel(
+    id = id,
+    code = getString("code").orEmpty(),
+    qr = barcode("qrValue", "qrFormat"),
+    checked = getBoolean("checked") ?: false,
+    checkedAt = getLong("checkedAt"),
+    createdAt = getLong("createdAt") ?: 0,
+    createdBy = getString("createdBy"),
+)
+
+fun Parcel.toMap(): Map<String, Any?> = mapOf(
+    "code" to code,
+    "checked" to checked,
+    "checkedAt" to checkedAt,
+    "createdAt" to createdAt,
+    "createdBy" to createdBy,
+) + qr.toQrFields()
+
+/** A parcel's QR code as its two document fields (null removes it). */
+fun CardBarcode?.toQrFields(): Map<String, Any?> = mapOf("qrValue" to this?.value, "qrFormat" to this?.format)
+
+/** A code stored as a value and a format field (cards and parcels). */
+private fun DocumentSnapshot.barcode(valueField: String, formatField: String): CardBarcode? =
+    getString(valueField)?.let { value -> getString(formatField)?.let { format -> CardBarcode(value, format) } }
+
 fun DocumentSnapshot.toLearned() = LearnedMapping(
     displayName = getString("displayName").orEmpty(),
     categoryId = getString("categoryId").orEmpty(),
@@ -90,9 +116,7 @@ fun DocumentSnapshot.toCard() = LoyaltyCard(
     storeId = getString("storeId"),
     thumb = getBlob("thumb")?.toBytes(),
     sortIndex = getLong("sortIndex")?.toInt() ?: 0,
-    barcode = getString("barcodeValue")?.let { value ->
-        getString("barcodeFormat")?.let { format -> CardBarcode(value, format) }
-    },
+    barcode = barcode("barcodeValue", "barcodeFormat"),
 )
 
 fun DocumentSnapshot.toIcon() = GroupIcon(

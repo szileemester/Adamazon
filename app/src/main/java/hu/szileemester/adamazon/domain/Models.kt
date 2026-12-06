@@ -67,6 +67,27 @@ data class Item(
     }
 }
 
+/**
+ * A parcel waiting at a pickup place (a locker or a shop, stored like a [Store]): the pickup code
+ * the counter asks for, and optionally the QR code a locker scans, redrawn from its content.
+ */
+data class Parcel(
+    val id: String,
+    val code: String,
+    val qr: CardBarcode? = null,
+    val checked: Boolean = false,
+    val checkedAt: Long? = null,
+    val createdAt: Long = 0,
+    val createdBy: String? = null,
+) {
+    companion object {
+        const val CODE_MAX = 40
+
+        /** Trims and caps a typed code; blank means "no code". */
+        fun cleanCode(text: String): String? = text.trim().take(CODE_MAX).ifBlank { null }
+    }
+}
+
 data class LoyaltyCard(
     val id: String,
     val name: String,

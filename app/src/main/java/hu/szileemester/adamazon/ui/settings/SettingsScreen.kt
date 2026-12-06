@@ -55,7 +55,7 @@ import kotlinx.coroutines.launch
 
 class SettingsViewModel(val c: AppContainer) : ViewModel() {
     val categories = c.session.categories.categories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val email: String? get() = (c.auth.state.value as? AccessState.Allowed)?.user?.email
+    val email: String? get() = c.auth.currentEmail
     val group = c.auth.state.map { (it as? AccessState.Allowed)?.group }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val members = c.session.members.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

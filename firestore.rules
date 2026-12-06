@@ -94,6 +94,27 @@ service cloud.firestore {
         optStr(d, 'createdBy', 200);
     }
 
+    // A pickup place (locker, shop) for parcels: a store without the shopping-list extras.
+    function validPlace(d) {
+      return d.keys().hasOnly(['name', 'domain', 'description', 'colorArgb', 'logo', 'sortIndex', 'orderLocked']) &&
+        str(d, 'name', 1, 60) &&
+        optStr(d, 'domain', 200) &&
+        optStr(d, 'description', 255) &&
+        optInt(d, 'colorArgb') && optInt(d, 'sortIndex') &&
+        (!('orderLocked' in d) || d.orderLocked is bool) &&
+        optBytes(d, 'logo', 200 * 1024);
+    }
+
+    function validParcel(d) {
+      return d.keys().hasOnly(['code', 'qrValue', 'qrFormat', 'checked', 'checkedAt', 'createdAt', 'createdBy']) &&
+        str(d, 'code', 1, 40) &&
+        optStr(d, 'qrValue', 4000) &&
+        optStr(d, 'qrFormat', 30) &&
+        d.checked is bool &&
+        optInt(d, 'checkedAt') && optInt(d, 'createdAt') &&
+        optStr(d, 'createdBy', 200);
+    }
+
     function validLearned(d) {
       return d.keys().hasOnly(['displayName', 'categoryId', 'emoji']) &&
         str(d, 'displayName', 1, 500) && str(d, 'categoryId', 0, 100) && str(d, 'emoji', 0, 32);
@@ -150,6 +171,16 @@ service cloud.firestore {
         match /items/{itemId} {
           allow read, delete: if inGroup(g);
           allow create, update: if inGroup(g) && validItem(request.resource.data);
+        }
+      }
+
+      match /places/{placeId} {
+        allow read, delete: if inGroup(g);
+        allow create, update: if inGroup(g) && validPlace(request.resource.data);
+
+        match /parcels/{parcelId} {
+          allow read, delete: if inGroup(g);
+          allow create, update: if inGroup(g) && validParcel(request.resource.data);
         }
       }
 

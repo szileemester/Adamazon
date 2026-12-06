@@ -33,6 +33,10 @@ const item = (extra = {}) => ({
   name: "Paradicsom", quantity: "2 kg", categoryId: "zoldseg", emoji: "🍅", checked: false,
   checkedAt: null, createdAt: 1761900000000, createdBy: "anna@gmail.com", ...extra,
 });
+const parcel = (extra = {}) => ({
+  code: "482913", qrValue: null, qrFormat: null, checked: false, checkedAt: null,
+  createdAt: 1761900000000, createdBy: "anna@gmail.com", ...extra,
+});
 const bytes = (n) => Bytes.fromUint8Array(new Uint8Array(n));
 
 beforeEach(async () => {
@@ -193,6 +197,19 @@ describe("every write the app makes is accepted", () => {
     await assertSucceeds(deleteDoc(doc(db, "groups/g1/cards/c2")));
   });
 
+  it("pickup places and parcels", async () => {
+    const db = anna();
+    await assertSucceeds(setDoc(doc(db, "groups/g1/places/p1"), store({ name: "Foxpost Tesco Újbuda", domain: "foxpost.hu" })));
+    await assertSucceeds(updateDoc(doc(db, "groups/g1/places/p1"), { logo: bytes(20_000), description: "Nyitva 0-24" }));
+    await assertSucceeds(getDocs(collection(db, "groups/g1/places")));
+    await assertSucceeds(setDoc(doc(db, "groups/g1/places/p1/parcels/x1"), parcel()));
+    await assertSucceeds(setDoc(doc(db, "groups/g1/places/p1/parcels/x2"), parcel({ qrValue: "https://foxpost.hu/" + "a".repeat(300), qrFormat: "QR_CODE" })));
+    await assertSucceeds(updateDoc(doc(db, "groups/g1/places/p1/parcels/x1"), { checked: true, checkedAt: 1761900000001 }));
+    await assertSucceeds(updateDoc(doc(db, "groups/g1/places/p1/parcels/x2"), { code: "771204", qrValue: null, qrFormat: null }));
+    await assertSucceeds(deleteDoc(doc(db, "groups/g1/places/p1/parcels/x1")));
+    await assertSucceeds(deleteDoc(doc(db, "groups/g1/places/p1")));
+  });
+
   it("photo icons and references to them", async () => {
     const db = anna();
     const ref = "img:" + "a".repeat(20);
@@ -261,6 +278,19 @@ describe("bad data is rejected", () => {
 
   it("card image under an unknown name", async () => {
     await assertFails(setDoc(doc(anna(), "groups/g1/cards/c1/images/third"), { data: bytes(10) }));
+  });
+
+  it("bad pickup places and parcels", async () => {
+    const db = anna();
+    await setDoc(doc(db, "groups/g1/places/p1"), store({ name: "Packeta" }));
+    await assertFails(updateDoc(doc(db, "groups/g1/places/p1"), { categoryScores: { zoldseg: 1 } }));
+    await assertFails(updateDoc(doc(db, "groups/g1/places/p1"), { name: "" }));
+    await assertFails(setDoc(doc(db, "groups/g1/places/p1/parcels/x1"), parcel({ code: "" })));
+    await assertFails(setDoc(doc(db, "groups/g1/places/p1/parcels/x1"), parcel({ code: "1".repeat(41) })));
+    await assertFails(setDoc(doc(db, "groups/g1/places/p1/parcels/x1"), parcel({ deadline: 5 })));
+    await assertFails(setDoc(doc(db, "groups/g1/places/p1/parcels/x1"), parcel({ qrValue: "x".repeat(4001) })));
+    await assertFails(getDocs(collection(cili(), "groups/g1/places")));
+    await assertFails(setDoc(doc(cili(), "groups/g1/places/p1/parcels/x9"), parcel()));
   });
 
   it("the fallback category cannot be deleted", async () => {
